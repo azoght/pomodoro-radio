@@ -2,6 +2,8 @@
 
 A soothing Pomodoro timer with integrated lofi music streaming, inspired by the [Lofi Girl Pomodoro live stream](https://www.youtube.com/watch?v=1oDrJba2PSs). This is a remix of the original [Lofi.FM](https://github.com/Lofi-FM/Lofi.FM) project, enhanced with Pomodoro timer functionality.
 
+<img width="885" height="457" alt="image" src="https://github.com/user-attachments/assets/df3de783-21f4-42ae-8df0-2ebf45f1be6b" />
+
 **Live demo:** https://azoght.github.io/pomodoro-radio/
 
 ## Features
