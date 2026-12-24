@@ -116,11 +116,79 @@
 
 .sliders {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
 }
 @media (max-width: 680px) {
-  .sliders { grid-template-columns: 1fr; }
+  .sliders { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 400px) {
+  .sliders { grid-template-columns: repeat(2, 1fr); }
+}
+
+.effect-card {
+  aspect-ratio: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--muted);
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+}
+.effect-card.active {
+  background: rgba(14, 165, 164, 0.16);
+  border-color: rgba(134, 239, 172, 0.45);
+  color: var(--text);
+}
+.effect-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+.effect-header .slider-value {
+  width: auto;
+  font-size: 10px;
+}
+.effect-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+.effect-icon svg {
+  width: 28px;
+  height: 28px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.effect-card input[type="range"] {
+  width: 100%;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.25);
+  cursor: pointer;
+}
+.effect-card input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #0ea5a4;
 }
 
     button, .slider {
@@ -168,6 +236,27 @@
       padding: 10px 12px; border-radius: 12px;
       background: rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.1);
       font-size: 13px; color: var(--muted);
+    }
+
+    #statusDot {
+      position: relative;
+      animation: status-breathe 1.6s ease-in-out infinite;
+    }
+    #statusDot::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: inherit;
+      animation: status-ripple 1.6s ease-out infinite;
+    }
+    @keyframes status-breathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.25); }
+    }
+    @keyframes status-ripple {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(3); opacity: 0; }
     }
 
     .footer {
@@ -219,7 +308,7 @@
       font-family: 'Courier New', monospace;
     }
   </style>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=1.2">
 </head>
 <body>
   <div class="glow"></div>
@@ -242,26 +331,57 @@
   <div class="row">
     <div class="buttons">
       <button id="btnPlay" class="primary btn-play">▶</button>
-      <button id="btnRain">Rain: Off</button>
-      <button id="btnVinyl">Vinyl: Off</button>
       <div class="slider"><label>Speed</label><input id="speed" type="range" min="0.85" max="1.2" step="0.05" value="1"><span class="slider-value" id="speedValue">1x</span></div>
+      <div class="slider"><label>Music</label><input id="volMusic" type="range" min="0" max="1" step="0.01" value="0.6"><span class="slider-value" id="musicValue">60%</span></div>
     </div>
   </div>
 
   <div class="sliders">
-    <div class="slider"><label>Music</label><input id="volMusic" type="range" min="0" max="1" step="0.01" value="0.6"><span class="slider-value" id="musicValue">60%</span></div>
-    <div class="slider"><label>Rain</label><input id="volRain" type="range" min="0" max="1" step="0.01" value="0.3"><span class="slider-value" id="rainValue">30%</span></div>
-    <div class="slider"><label>Vinyl</label><input id="volVinyl" type="range" min="0" max="1" step="0.01" value="0.8"><span class="slider-value" id="vinylValue">80%</span></div>
+    <div class="effect-card" id="cardRain">
+      <div class="effect-header"><span>Rain</span><span class="slider-value" id="rainValue">Off</span></div>
+      <div class="effect-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M16 13a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 6 7a3.5 3.5 0 0 0 .5 6.97"/><path d="M8 16v3M12 17v3M16 16v3"/></svg>
+      </div>
+      <input id="volRain" type="range" min="0" max="1" step="0.01" value="0" aria-label="Rain volume">
+    </div>
+    <div class="effect-card" id="cardVinyl">
+      <div class="effect-header"><span>Vinyl</span><span class="slider-value" id="vinylValue">Off</span></div>
+      <div class="effect-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M7.5 12a4.5 4.5 0 0 1 4.5-4.5"/></svg>
+      </div>
+      <input id="volVinyl" type="range" min="0" max="1" step="0.01" value="0" aria-label="Vinyl volume">
+    </div>
+    <div class="effect-card" id="cardFire">
+      <div class="effect-header"><span>Fire</span><span class="slider-value" id="fireValue">Off</span></div>
+      <div class="effect-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3c.5 3.5-2.5 5-2.5 8a3.5 3.5 0 0 0 7 0c0-2.5-1.5-4-1.5-6 2.5 1.5 4 4.2 4 7.5a7 7 0 1 1-14 0c0-3.8 3-6.5 7-9.5z"/></svg>
+      </div>
+      <input id="volFire" type="range" min="0" max="1" step="0.01" value="0" aria-label="Fire volume">
+    </div>
+    <div class="effect-card" id="cardWaves">
+      <div class="effect-header"><span>Waves</span><span class="slider-value" id="wavesValue">Off</span></div>
+      <div class="effect-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M2 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M2 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>
+      </div>
+      <input id="volWaves" type="range" min="0" max="1" step="0.01" value="0" aria-label="Waves volume">
+    </div>
+    <div class="effect-card" id="cardWind">
+      <div class="effect-header"><span>Wind</span><span class="slider-value" id="windValue">Off</span></div>
+      <div class="effect-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5"/><path d="M3 12h15a2.5 2.5 0 1 1-2.5 2.5"/><path d="M3 16h7a2 2 0 1 1-2 2"/></svg>
+      </div>
+      <input id="volWind" type="range" min="0" max="1" step="0.01" value="0" aria-label="Wind volume">
+    </div>
+    <div class="effect-card" id="cardBirds">
+      <div class="effect-header"><span>Birds</span><span class="slider-value" id="birdsValue">Off</span></div>
+      <div class="effect-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M3 10c2.5-2 5-1.5 6.5 1 1.5-2.5 4-3 6.5-1"/><path d="M9 16c2-1.5 4-1 5 1 1-2 3-2.5 5-1"/></svg>
+      </div>
+      <input id="volBirds" type="range" min="0" max="1" step="0.01" value="0" aria-label="Birds volume">
+    </div>
   </div>
 </div>
 
-
-        <div class="row space">
-          <div class="row">
-            <button id="btnInstall" style="display:none">Install App</button>
-            
-      </div>
-    </div>
 
     <div class="footer">
     </div>

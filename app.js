@@ -10,8 +10,8 @@ const TIMER = {
 
 const AUDIO = {
   DEFAULT_MUSIC_VOLUME: 0.6,
-  DEFAULT_RAIN_VOLUME: 0.3,
-  DEFAULT_VINYL_VOLUME: 0.8,
+  DEFAULT_RAIN_VOLUME: 0,
+  DEFAULT_VINYL_VOLUME: 0,
   DEFAULT_SPEED: 1,
   MIN_SPEED: 0.85,
   MAX_SPEED: 1.2,
@@ -26,7 +26,7 @@ const UI = {
   PLAYBACK_RATE_UPDATE_DELAY_MS: 100
 };
 
-const VERSION = 'v1.1';
+const VERSION = 'v1.2';
 
 // Lofi music streams
 const streams = {
@@ -38,29 +38,38 @@ const els = {
   radio: document.getElementById('radio'),
   track: document.getElementById('track'),
   btnPlay: document.getElementById('btnPlay'),
-  btnRain: document.getElementById('btnRain'),
-  btnVinyl: document.getElementById('btnVinyl'),
   volMusic: document.getElementById('volMusic'),
   volRain: document.getElementById('volRain'),
   volVinyl: document.getElementById('volVinyl'),
+  volFire: document.getElementById('volFire'),
+  volWaves: document.getElementById('volWaves'),
+  volWind: document.getElementById('volWind'),
+  volBirds: document.getElementById('volBirds'),
   status: document.getElementById('status'),
   statusDot: document.getElementById('statusDot'),
-  btnInstall: document.getElementById('btnInstall'),
   speed: document.getElementById('speed'),
   speedValue: document.getElementById('speedValue'),
   musicValue: document.getElementById('musicValue'),
   rainValue: document.getElementById('rainValue'),
   vinylValue: document.getElementById('vinylValue'),
+  fireValue: document.getElementById('fireValue'),
+  wavesValue: document.getElementById('wavesValue'),
+  windValue: document.getElementById('windValue'),
+  birdsValue: document.getElementById('birdsValue'),
   // Timer card
   sessionType: document.getElementById('sessionType'),
   sessionNumber: document.getElementById('sessionNumber'),
   timeRemaining: document.getElementById('timeRemaining'),
 };
 
-let ctx, mainGain, rainGain, vinylGain;
+let ctx, mainGain, rainGain, vinylGain, fireGain, wavesGain, windGain, birdsGain;
 let sfxBuffers = {};
 let rainSource = null;
 let vinylSource = null;
+let fireSource = null;
+let wavesSource = null;
+let windSource = null;
+let birdsSource = null;
 let radioSource = null;
 
 // Timer variables
@@ -83,10 +92,18 @@ function initAudio() {
   mainGain = ctx.createGain();
   rainGain = ctx.createGain();
   vinylGain = ctx.createGain();
+  fireGain = ctx.createGain();
+  wavesGain = ctx.createGain();
+  windGain = ctx.createGain();
+  birdsGain = ctx.createGain();
 
   mainGain.connect(ctx.destination);
   rainGain.connect(ctx.destination);
   vinylGain.connect(ctx.destination);
+  fireGain.connect(ctx.destination);
+  wavesGain.connect(ctx.destination);
+  windGain.connect(ctx.destination);
+  birdsGain.connect(ctx.destination);
 
   // Radio through mainGain (only create once)
   if (!radioSource) {
@@ -123,10 +140,12 @@ function updateSpeedValue(value) {
   }
 }
 
-function updateVolumeValue(element, value) {
+function updateVolumeValue(element, value, showOff = false) {
   const percentage = Math.round(value * 100);
   if (element) {
-    element.textContent = `${percentage}%`;
+    element.textContent = showOff && percentage === 0 ? 'Off' : `${percentage}%`;
+    const card = element.closest('.effect-card');
+    if (card) card.classList.toggle('active', percentage > 0);
   }
 }
 
@@ -146,6 +165,9 @@ async function setupSFX() {
     loadSFX("ding", "assets/ding.wav"),
     loadSFX("alarmbeep", "assets/alarmbeep.wav"),
   ]);
+
+  if (parseFloat(els.volRain.value) > 0) setRainVolume(parseFloat(els.volRain.value));
+  if (parseFloat(els.volVinyl.value) > 0) setVinylVolume(parseFloat(els.volVinyl.value));
 }
 
 function playLoop(name, gainNode) {
@@ -187,27 +209,330 @@ function playDoubleDing() {
   }, UI.DOUBLE_DING_DELAY_MS);
 }
 
-function toggleRain() {
-  if (rainSource) {
+function setRainVolume(value) {
+  initAudio();
+  if (rainGain) rainGain.gain.value = value;
+  updateVolumeValue(els.rainValue, value, true);
+
+  if (value > 0) {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!rainSource) {
+      rainSource = playLoop("rain", rainGain);
+    }
+  } else if (rainSource) {
     rainSource.stop();
     rainSource.disconnect();
     rainSource = null;
-    els.btnRain.textContent = "Rain: Off";
-  } else {
-    rainSource = playLoop("rain", rainGain);
-    els.btnRain.textContent = "Rain: On";
   }
 }
 
-function toggleVinyl() {
-  if (vinylSource) {
+function setVinylVolume(value) {
+  initAudio();
+  if (vinylGain) vinylGain.gain.value = value;
+  updateVolumeValue(els.vinylValue, value, true);
+
+  if (value > 0) {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!vinylSource) {
+      vinylSource = playLoop("vinyl", vinylGain);
+    }
+  } else if (vinylSource) {
     vinylSource.stop();
     vinylSource.disconnect();
     vinylSource = null;
-    els.btnVinyl.textContent = "Vinyl: Off";
-  } else {
-    vinylSource = playLoop("vinyl", vinylGain);
-    els.btnVinyl.textContent = "Vinyl: On";
+  }
+}
+
+function createFireSource(gainNode) {
+  const sampleRate = ctx.sampleRate;
+  const length = sampleRate * 4;
+  const buffer = ctx.createBuffer(2, length, sampleRate);
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    let lastOut = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.02 * white) / 1.02;
+      let sample = lastOut * 2.5; // warm low rumble
+      if (Math.random() < 0.0006) {
+        sample += (Math.random() * 2 - 1) * 0.6; // subtle crackle pop
+      }
+      data[i] = Math.max(-1, Math.min(1, sample));
+    }
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 1100;
+
+  src.connect(filter);
+  filter.connect(gainNode);
+  src.start(0);
+
+  return {
+    stop() { src.stop(); },
+    disconnect() { src.disconnect(); filter.disconnect(); }
+  };
+}
+
+function createWavesSource(gainNode) {
+  const sampleRate = ctx.sampleRate;
+  const length = sampleRate * 4;
+  const buffer = ctx.createBuffer(2, length, sampleRate);
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.05;
+      b6 = white * 0.115926;
+    }
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 480;
+
+  const swellGain = ctx.createGain();
+  swellGain.gain.value = 0.65;
+
+  const lfo = ctx.createOscillator();
+  lfo.type = 'sine';
+  lfo.frequency.value = 0.12;
+
+  const lfoFilterDepth = ctx.createGain();
+  lfoFilterDepth.gain.value = 240;
+
+  const lfoGainDepth = ctx.createGain();
+  lfoGainDepth.gain.value = 0.3;
+
+  lfo.connect(lfoFilterDepth);
+  lfoFilterDepth.connect(filter.frequency);
+  lfo.connect(lfoGainDepth);
+  lfoGainDepth.connect(swellGain.gain);
+
+  src.connect(filter);
+  filter.connect(swellGain);
+  swellGain.connect(gainNode);
+
+  src.start(0);
+  lfo.start(0);
+
+  return {
+    stop() { src.stop(); lfo.stop(); },
+    disconnect() {
+      src.disconnect();
+      lfo.disconnect();
+      lfoFilterDepth.disconnect();
+      lfoGainDepth.disconnect();
+      filter.disconnect();
+      swellGain.disconnect();
+    }
+  };
+}
+
+function setFireVolume(value) {
+  initAudio();
+  if (fireGain) fireGain.gain.value = value;
+  updateVolumeValue(els.fireValue, value, true);
+
+  if (value > 0) {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!fireSource) {
+      fireSource = createFireSource(fireGain);
+    }
+  } else if (fireSource) {
+    fireSource.stop();
+    fireSource.disconnect();
+    fireSource = null;
+  }
+}
+
+function setWavesVolume(value) {
+  initAudio();
+  if (wavesGain) wavesGain.gain.value = value;
+  updateVolumeValue(els.wavesValue, value, true);
+
+  if (value > 0) {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!wavesSource) {
+      wavesSource = createWavesSource(wavesGain);
+    }
+  } else if (wavesSource) {
+    wavesSource.stop();
+    wavesSource.disconnect();
+    wavesSource = null;
+  }
+}
+
+function createWindSource(gainNode) {
+  const sampleRate = ctx.sampleRate;
+  const length = sampleRate * 4;
+  const buffer = ctx.createBuffer(2, length, sampleRate);
+
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.06;
+      b6 = white * 0.115926;
+    }
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 420;
+  filter.Q.value = 2.4;
+
+  const gustGain = ctx.createGain();
+  gustGain.gain.value = 0.7;
+
+  const lfo = ctx.createOscillator();
+  lfo.type = 'sine';
+  lfo.frequency.value = 0.08;
+
+  const lfoFreqDepth = ctx.createGain();
+  lfoFreqDepth.gain.value = 220;
+
+  const lfoGainDepth = ctx.createGain();
+  lfoGainDepth.gain.value = 0.25;
+
+  lfo.connect(lfoFreqDepth);
+  lfoFreqDepth.connect(filter.frequency);
+  lfo.connect(lfoGainDepth);
+  lfoGainDepth.connect(gustGain.gain);
+
+  src.connect(filter);
+  filter.connect(gustGain);
+  gustGain.connect(gainNode);
+
+  src.start(0);
+  lfo.start(0);
+
+  return {
+    stop() { src.stop(); lfo.stop(); },
+    disconnect() {
+      src.disconnect();
+      lfo.disconnect();
+      lfoFreqDepth.disconnect();
+      lfoGainDepth.disconnect();
+      filter.disconnect();
+      gustGain.disconnect();
+    }
+  };
+}
+
+function createBirdsSource(gainNode) {
+  let active = true;
+  let timerId = null;
+
+  function chirp(startTime) {
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'sine';
+
+    const baseFreq = 2200 + Math.random() * 1400;
+    const peakFreq = baseFreq + 400 + Math.random() * 800;
+    const dur = 0.08 + Math.random() * 0.09;
+
+    osc.frequency.setValueAtTime(baseFreq, startTime);
+    osc.frequency.exponentialRampToValueAtTime(peakFreq, startTime + dur * 0.45);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, startTime + dur);
+
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(0.18, startTime + dur * 0.2);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+    osc.connect(env);
+    env.connect(gainNode);
+
+    osc.start(startTime);
+    osc.stop(startTime + dur + 0.02);
+  }
+
+  function scheduleNext() {
+    if (!active) return;
+    const now = ctx.currentTime;
+    const count = Math.random() < 0.55 ? 2 : 1;
+    for (let i = 0; i < count; i++) {
+      chirp(now + i * (0.14 + Math.random() * 0.08));
+    }
+    const nextDelayMs = 1200 + Math.random() * 2600;
+    timerId = setTimeout(scheduleNext, nextDelayMs);
+  }
+
+  timerId = setTimeout(scheduleNext, 250);
+
+  return {
+    stop() {
+      active = false;
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+    },
+    disconnect() {}
+  };
+}
+
+function setWindVolume(value) {
+  initAudio();
+  if (windGain) windGain.gain.value = value;
+  updateVolumeValue(els.windValue, value, true);
+
+  if (value > 0) {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!windSource) {
+      windSource = createWindSource(windGain);
+    }
+  } else if (windSource) {
+    windSource.stop();
+    windSource.disconnect();
+    windSource = null;
+  }
+}
+
+function setBirdsVolume(value) {
+  initAudio();
+  if (birdsGain) birdsGain.gain.value = value;
+  updateVolumeValue(els.birdsValue, value, true);
+
+  if (value > 0) {
+    if (ctx.state === 'suspended') ctx.resume();
+    if (!birdsSource) {
+      birdsSource = createBirdsSource(birdsGain);
+    }
+  } else if (birdsSource) {
+    birdsSource.stop();
+    birdsSource.disconnect();
+    birdsSource = null;
   }
 }
 
@@ -338,23 +663,28 @@ function bindUI() {
     }
   });
 
-  els.btnRain.addEventListener('click', toggleRain);
-  els.btnVinyl.addEventListener('click', toggleVinyl);
-
   els.volMusic.addEventListener('input', e => { 
     const value = parseFloat(e.target.value);
     if(mainGain) mainGain.gain.value = value;
     updateVolumeValue(els.musicValue, value);
   });
   els.volRain.addEventListener('input', e => { 
-    const value = parseFloat(e.target.value);
-    if(rainGain) rainGain.gain.value = value;
-    updateVolumeValue(els.rainValue, value);
+    setRainVolume(parseFloat(e.target.value));
   });
   els.volVinyl.addEventListener('input', e => { 
-    const value = parseFloat(e.target.value);
-    if(vinylGain) vinylGain.gain.value = value;
-    updateVolumeValue(els.vinylValue, value);
+    setVinylVolume(parseFloat(e.target.value));
+  });
+  els.volFire.addEventListener('input', e => {
+    setFireVolume(parseFloat(e.target.value));
+  });
+  els.volWaves.addEventListener('input', e => {
+    setWavesVolume(parseFloat(e.target.value));
+  });
+  els.volWind.addEventListener('input', e => {
+    setWindVolume(parseFloat(e.target.value));
+  });
+  els.volBirds.addEventListener('input', e => {
+    setBirdsVolume(parseFloat(e.target.value));
   });
   els.speed.addEventListener('input', e => { 
     const value = parseFloat(e.target.value);
@@ -406,17 +736,6 @@ function pwa() {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js');
   }
-  let deferred;
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferred = e;
-    els.btnInstall.style.display = 'inline-block';
-    els.btnInstall.onclick = async () => {
-      els.btnInstall.style.display = 'none';
-      deferred.prompt();
-      deferred = null;
-    };
-  });
 }
 
 // --- Boot ---
@@ -433,8 +752,12 @@ window.addEventListener('DOMContentLoaded', () => {
   // Initialize slider value displays
   updateSpeedValue(parseFloat(els.speed.value));
   updateVolumeValue(els.musicValue, parseFloat(els.volMusic.value));
-  updateVolumeValue(els.rainValue, parseFloat(els.volRain.value));
-  updateVolumeValue(els.vinylValue, parseFloat(els.volVinyl.value));
+  updateVolumeValue(els.rainValue, parseFloat(els.volRain.value), true);
+  updateVolumeValue(els.vinylValue, parseFloat(els.volVinyl.value), true);
+  updateVolumeValue(els.fireValue, parseFloat(els.volFire.value), true);
+  updateVolumeValue(els.wavesValue, parseFloat(els.volWaves.value), true);
+  updateVolumeValue(els.windValue, parseFloat(els.volWind.value), true);
+  updateVolumeValue(els.birdsValue, parseFloat(els.volBirds.value), true);
   
   // Initialize track display
   updateTrackDisplay();
